@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Woodpecker PC - Manual Advance</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+    <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        .highlight-selected { box-shadow: inset 0 0 3px 3px rgba(255, 255, 0, 0.6); }
+        .highlight-move { box-shadow: inset 0 0 3px 3px rgba(100, 200, 255, 0.8); cursor: pointer; }
+        .highlight-last { box-shadow: inset 0 0 3px 3px rgba(155, 199, 0, 0.41); }
+        .scroll-y-auto::-webkit-scrollbar { width: 8px; }
+        .scroll-y-auto::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        .no-select { user-select: none; -webkit-user-select: none; }
+        @keyframes pulse-green {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+        }
+        .btn-pulse { animation: pulse-green 2s infinite; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans flex flex-col">
+
+    <div id="app" class="flex-grow flex flex-col h-screen p-4 max-w-7xl mx-auto w-full">
+        
+        <div v-if="puzzles.length === 0" class="flex flex-col items-center justify-center h-full space-y-8">
+            <div class="text-center">
+                <h1 class="text-4xl font-bold text-emerald-400 mb-2">Woodpecker <span class="text-white">PC</span></h1>
+                <p class="text-slate-400">Treinamento Tático Persistente</p>
+            </div>
+
+            <div class="bg-slate-800 p-8 rounded-xl shadow-2xl border border-slate-700 w-full max-w-2xl">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div>
+                        <label class="block text-xs font-bold text-emerald-400 uppercase mb-2">Categoria</label>
+                        <select v-model="selectedFile" class="w-full bg-slate-900 border border-slate-600 text-white rounded p-3 outline-none focus:border-emerald-500">
+                            <optgroup v-for="(group, name) in categorizedFiles" :label="name">
+                                <option v-for="file in group" :value="file.path">{{ name }} - Rating {{ file.label }}</option>
+                            </optgroup>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-emerald-400 uppercase mb-2">Qtd. Exercícios</label>
+                        <input type="number" v-model="targetLimit" class="w-full bg-slate-900 border border-slate-600 rounded p-3 text-center outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-3">
+                    <button @click="initNewTraining" :disabled="isProcessing" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-4 rounded-xl transition flex items-center justify-center gap-3">
+                        <i v-if="isProcessing" class="fa-solid fa-spinner animate-spin"></i>
+                        {{ isProcessing ? 'CARREGANDO...' : 'INICIAR NOVO TREINO' }}
+                    </button>
+
+                    <button v-if="hasSavedGame" @click="loadSavedProgress" class="w-full border border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10 font-bold py-3 rounded-xl transition">
+                        CONTINUAR TREINO ANTERIOR
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full py-2">
+            
+            <div class="lg:col-span-2 flex flex-col h-full">
+                <header class="flex justify-between items-center mb-2 bg-slate-800 p-3 rounded border border-slate-700">
+                    <div class="flex items-center gap-4">
+                        <button @click="resetApp" class="text-slate-400 hover:text-white"><i class="fa-solid fa-arrow-left"></i> Sair</button>
+                        <h2 class="font-bold text-lg text-white">Puzzle {{ currentPuzzleIndex + 1 }} / {{ puzzles.length }}</h2>
+                    </div>
+                    <div class="text-2xl font-mono text-emerald-400 font-bold">{{ formattedTime }}</div>
+                </header>
+
+                <div class="flex-grow flex items-center justify-center bg-slate-800 rounded-lg border border-slate-700 relative p-2 overflow-hidden no-select">
+                    <div id="myBoard" class="w-full max-w-[85vh] aspect-square"></div>
+
+                    <div v-if="feedback" 
+                         :class="feedback === 'CORRETO' ? 'text-emerald-400 bg-black/60' : 'text-rose-500 bg-black/60'"
+                         class="absolute inset-0 flex items-center justify-center z-20 text-6xl font-black uppercase backdrop-blur-sm pointer-events-none">
+                        {{ feedback }}
+                    </div>
+
+                    <div v-if="!isRunning && !isFinished" class="absolute inset-0 bg-slate-900/95 z-30 flex flex-col items-center justify-center rounded-lg text-center p-6">
+                        <h2 class="text-3xl font-bold text-white mb-2">Tudo Pronto!</h2>
+                        <p class="text-slate-400 mb-6">Treino de {{ puzzles.length }} puzzles carregado.</p>
+                        <button @click="startTraining" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-4 px-12 rounded-full shadow-lg text-xl transition transform hover:scale-105">
+                            COMEÇAR AGORA
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-4 h-full">
+                <div class="bg-slate-800 p-4 rounded-lg border border-slate-700">
+                    <div v-if="currentPuzzle">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-slate-400 text-xs font-bold uppercase">Rating</span>
+                            <span class="font-mono text-yellow-400 text-lg font-bold">{{ currentPuzzle.rating }}</span>
+                        </div>
+                        <div class="text-xs text-slate-500 truncate">{{ currentPuzzle.themes }}</div>
+                        <a :href="currentPuzzle.url" target="_blank" class="block text-right text-emerald-500 text-xs hover:underline mt-1">Lichess <i class="fa-solid fa-external-link-alt"></i></a>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800 p-4 rounded-lg border border-slate-700">
+                    <h3 class="text-slate-400 text-xs font-bold uppercase mb-3">Controles</h3>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button @click="showSolution" :disabled="!isRunning || isPuzzleSolved" 
+                                 class="bg-yellow-600 hover:bg-yellow-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded transition flex flex-col items-center gap-1 active:scale-95">
+                            <i class="fa-solid fa-eye text-xl"></i>
+                            <span class="text-xs uppercase">Ajuda</span>
+                        </button>
+                        
+                        <button @click="handleNextClick" :disabled="!isRunning"
+                                :class="isPuzzleSolved ? 'bg-emerald-600 hover:bg-emerald-500 btn-pulse' : 'bg-slate-600 hover:bg-slate-500'"
+                                class="text-white font-bold py-3 px-4 rounded transition flex flex-col items-center gap-1 active:scale-95">
+                            <i :class="isPuzzleSolved ? 'fa-solid fa-check' : 'fa-solid fa-forward'" class="text-xl"></i>
+                            <span class="text-xs uppercase">{{ isPuzzleSolved ? 'Próximo' : 'Pular' }}</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800 p-4 rounded-lg border border-slate-700 flex-grow flex flex-col overflow-hidden">
+                    <h3 class="text-slate-400 text-xs font-bold uppercase mb-2">Histórico</h3>
+                    <div class="flex-grow overflow-y-auto scroll-y-auto pr-2" ref="historyContainer">
+                        <table class="w-full text-sm text-left">
+                            <thead class="text-slate-500 sticky top-0 bg-slate-800">
+                                <tr><th class="pb-2">#</th><th class="pb-2">Status</th></tr>
+                            </thead>
+                            <tbody class="text-slate-300">
+                                <tr v-for="(res, idx) in resultHistory" :key="idx" class="border-b border-slate-700/50">
+                                    <td class="py-2 text-xs text-slate-500">{{ idx + 1 }}</td>
+                                    <td :class="{'text-emerald-400': res === 'OK', 'text-rose-400': res === 'ERRO', 'text-yellow-400': res === 'AJUDA', 'text-slate-400': res === 'PULOU'}" class="font-bold text-xs">{{ res }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, nextTick, watch, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                // CONFIGURAÇÃO DOS ARQUIVOS
+                const targetLimit = ref(100);
+                const selectedFile = ref('puzzles/mateIn1_rating_0_to_500.csv');
+                const categorizedFiles = {
+                    'Mate em 1': [
+                        { label: '0-500', path: 'puzzles/mateIn1_rating_0_to_500.csv' },
+                        { label: '501-1000', path: 'puzzles/mateIn1_rating_501_to_1000.csv' },
+                        { label: '1001-1500', path: 'puzzles/mateIn1_rating_1001_to_1500.csv' },
+                        { label: '1501-2000', path: 'puzzles/mateIn1_rating_1501_to_2000.csv' },
+                        { label: '2001-2500', path: 'puzzles/mateIn1_rating_2001_to_2500.csv' },
+                        { label: '2501-3000', path: 'puzzles/mateIn1_rating_2501_to_3000.csv' }
+                    ],
+                    'Mate em 2': [
+                        { label: '0-500', path: 'puzzles/mateIn2_rating_0_to_500.csv' },
+                        { label: '501-1000', path: 'puzzles/mateIn2_rating_501_to_1000.csv' },
+                        { label: '1001-1500', path: 'puzzles/mateIn2_rating_1001_to_1500.csv' },
+                        { label: '1501-2000', path: 'puzzles/mateIn2_rating_1501_to_2000.csv' },
+                        { label: '2001-2500', path: 'puzzles/mateIn2_rating_2001_to_2500.csv' },
+                        { label: '2501-3000', path: 'puzzles/mateIn2_rating_2501_to_3000.csv' }
+                    ],
+                    'Middlegame': [
+                        { label: '501-1000', path: 'puzzles/middlegame_rating_501_to_1000.csv' },
+                        { label: '1001-1500', path: 'puzzles/middlegame_rating_1001_to_1500.csv' },
+                        { label: '1501-2000', path: 'puzzles/middlegame_rating_1501_to_2000.csv' }
+                    ]
+                    // Você pode adicionar Mate em 3 e Endgame seguindo o mesmo padrão
+                };
+
+                // ESTADO DO APP
+                const puzzles = ref([]);
+                const isProcessing = ref(false);
+                const hasSavedGame = ref(false);
+                const currentPuzzleIndex = ref(0);
+                const moveSequenceIndex = ref(0);
+                const isRunning = ref(false);
+                const isFinished = ref(false);
+                const feedback = ref(null);
+                const selectedSquare = ref(null);
+                const resultHistory = ref([]);
+                const hasUsedHelp = ref(false);
+                const isPuzzleSolved = ref(false);
+                const elapsedTime = ref(0);
+                const startTime = ref(0);
+                const timerInterval = ref(null);
+                const historyContainer = ref(null);
+                const board = ref(null);
+                const game = new Chess();
+
+                const currentPuzzle = computed(() => puzzles.value.length ? puzzles.value[currentPuzzleIndex.value] : null);
+
+                // --- PERSISTÊNCIA ---
+                const saveProgress = () => {
+                    if (!isRunning.value) return;
+                    const data = {
+                        puzzles: puzzles.value,
+                        currentIndex: currentPuzzleIndex.value,
+                        history: resultHistory.value,
+                        elapsed: elapsedTime.value,
+                        date: new Date().getTime()
+                    };
+                    localStorage.setItem('woodpecker_save', JSON.stringify(data));
+                };
+
+                const loadSavedProgress = () => {
+                    const saved = localStorage.getItem('woodpecker_save');
+                    if (!saved) return;
+                    const data = JSON.parse(saved);
+                    puzzles.value = data.puzzles;
+                    currentPuzzleIndex.value = data.currentIndex;
+                    resultHistory.value = data.history;
+                    elapsedTime.value = data.elapsed;
+                    
+                    nextTick(() => { 
+                        initBoard(); 
+                        loadPuzzle(); 
+                        startTraining(true); 
+                    });
+                };
+
+                // --- LÓGICA DE CARREGAMENTO ---
+                const initNewTraining = async () => {
+                    isProcessing.value = true;
+                    try {
+                        const response = await fetch(selectedFile.value);
+                        const csvText = await response.text();
+                        const lines = csvText.split('\n');
+                        const tempPuzzles = [];
+                        
+                        // Ignora cabeçalho e processa linhas
+                        for (let i = 1; i < lines.length && tempPuzzles.length < targetLimit.value; i++) {
+                            const cols = lines[i].split(',');
+                            if (cols.length < 8) continue;
+                            tempPuzzles.push({
+                                fen: cols[1],
+                                moves: cols[2].trim().split(' '),
+                                rating: cols[3],
+                                themes: cols[7],
+                                url: cols[8]
+                            });
+                        }
+                        
+                        puzzles.value = tempPuzzles.sort(() => Math.random() - 0.5);
+                        currentPuzzleIndex.value = 0;
+                        resultHistory.value = [];
+                        elapsedTime.value = 0;
+                        
+                        nextTick(() => { initBoard(); loadPuzzle(); });
+                    } catch (e) {
+                        alert("Erro ao carregar CSV. Certifique-se de que os arquivos estão na pasta /puzzles.");
+                    } finally {
+                        isProcessing.value = false;
+                    }
+                };
+
+                // --- NÚCLEO DO JOGO (CHESS) ---
+                const initBoard = () => {
+                    if (board.value) return;
+                    board.value = Chessboard('myBoard', {
+                        draggable: false,
+                        position: 'start',
+                        pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png'
+                    });
+                    $('#myBoard').on('click', '.square-55d63', function() {
+                        onSquareClick($(this).data('square'));
+                    });
+                    window.addEventListener('resize', board.value.resize);
+                };
+
+                const loadPuzzle = () => {
+                    if (!currentPuzzle.value) return;
+                    const p = currentPuzzle.value;
+                    game.load(p.fen);
+
+                    const setupMove = p.moves[0];
+                    game.move({ from: setupMove.substring(0, 2), to: setupMove.substring(2, 4), promotion: 'q' });
+                    
+                    board.value.position(game.fen());
+                    board.value.orientation(game.turn() === 'w' ? 'white' : 'black');
+
+                    moveSequenceIndex.value = 1;
+                    selectedSquare.value = null;
+                    hasUsedHelp.value = false;
+                    isPuzzleSolved.value = false;
+                    removeHighlights();
+                    highlightSquare(setupMove.substring(0, 2), 'last');
+                    highlightSquare(setupMove.substring(2, 4), 'last');
+                };
+
+                const onSquareClick = (square) => {
+                    if (!isRunning.value || isPuzzleSolved.value) return;
+                    const piece = game.get(square);
+                    if (piece && piece.color === game.turn()) {
+                        selectedSquare.value = square;
+                        removeHighlights();
+                        highlightSquare(square, 'selected');
+                        game.moves({ square, verbose: true }).forEach(m => highlightSquare(m.to, 'move'));
+                        return;
+                    }
+                    if (selectedSquare.value) tryMove(selectedSquare.value, square);
+                };
+
+                const tryMove = (from, to) => {
+                    const move = game.move({ from, to, promotion: 'q' });
+                    if (!move) { selectedSquare.value = null; removeHighlights(); return; }
+
+                    let uci = move.from + move.to + (move.promotion || '');
+                    const expected = currentPuzzle.value.moves[moveSequenceIndex.value];
+
+                    if (uci.startsWith(expected)) {
+                        board.value.position(game.fen());
+                        moveSequenceIndex.value++;
+                        selectedSquare.value = null;
+                        removeHighlights();
+                        checkPuzzleStatus();
+                    } else {
+                        game.undo();
+                        showFeedback("ERRO");
+                        selectedSquare.value = null;
+                        removeHighlights();
+                    }
+                };
+
+                const checkPuzzleStatus = () => {
+                    if (moveSequenceIndex.value >= currentPuzzle.value.moves.length) {
+                        const res = hasUsedHelp.value ? "AJUDA" : "OK";
+                        if (!hasUsedHelp.value) showFeedback("CORRETO");
+                        resultHistory.value.push(res);
+                        isPuzzleSolved.value = true;
+                        saveProgress();
+                    } else {
+                        setTimeout(computerMove, 250);
+                    }
+                };
+
+                const computerMove = () => {
+                    const uci = currentPuzzle.value.moves[moveSequenceIndex.value];
+                    game.move({ from: uci.substring(0, 2), to: uci.substring(2, 4), promotion: 'q' });
+                    board.value.position(game.fen());
+                    moveSequenceIndex.value++;
+                    removeHighlights();
+                    highlightSquare(uci.substring(0, 2), 'last');
+                    highlightSquare(uci.substring(2, 4), 'last');
+                };
+
+                // --- AUXILIARES ---
+                const removeHighlights = () => $('#myBoard .square-55d63').removeClass('highlight-selected highlight-move highlight-last');
+                const highlightSquare = (sq, type) => $('#myBoard .square-' + sq).addClass('highlight-' + type);
+                const showFeedback = (msg) => { feedback.value = msg; setTimeout(() => feedback.value = null, 800); };
+
+                const startTraining = (isResuming = false) => {
+                    isRunning.value = true;
+                    startTime.value = Date.now() - (isResuming ? elapsedTime.value : 0);
+                    timerInterval.value = setInterval(() => {
+                        elapsedTime.value = Date.now() - startTime.value;
+                    }, 1000);
+                };
+
+                const handleNextClick = () => {
+                    if (isPuzzleSolved.value) {
+                        nextPuzzle();
+                    } else {
+                        resultHistory.value.push("PULOU");
+                        nextPuzzle();
+                    }
+                };
+
+                const nextPuzzle = () => {
+                    if (currentPuzzleIndex.value < puzzles.value.length - 1) {
+                        currentPuzzleIndex.value++;
+                        loadPuzzle();
+                        saveProgress();
+                    } else {
+                        clearInterval(timerInterval.value);
+                        alert("Parabéns! Você completou o ciclo.");
+                        localStorage.removeItem('woodpecker_save');
+                        resetApp();
+                    }
+                };
+
+                const showSolution = () => {
+                    hasUsedHelp.value = true;
+                    const uci = currentPuzzle.value.moves[moveSequenceIndex.value];
+                    highlightSquare(uci.substring(0, 2), 'selected');
+                    highlightSquare(uci.substring(2, 4), 'selected');
+                };
+
+                const formattedTime = computed(() => {
+                    const total = Math.floor(elapsedTime.value / 1000);
+                    return `${String(Math.floor(total / 60)).padStart(2,'0')}:${String(total % 60).padStart(2,'0')}`;
+                });
+
+                const resetApp = () => location.reload();
+
+                onMounted(() => {
+                    if (localStorage.getItem('woodpecker_save')) hasSavedGame.value = true;
+                });
+
+                return {
+                    targetLimit, selectedFile, categorizedFiles, puzzles, isProcessing, hasSavedGame,
+                    currentPuzzle, currentPuzzleIndex, isRunning, isPuzzleSolved, feedback, resultHistory,
+                    formattedTime, historyContainer, initNewTraining, loadSavedProgress, startTraining,
+                    handleNextClick, showSolution, resetApp
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

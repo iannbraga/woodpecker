@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Woodpecker PC - Manual Advance</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+    <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        .highlight-selected { box-shadow: inset 0 0 3px 3px rgba(255, 255, 0, 0.6); }
+        .highlight-move { box-shadow: inset 0 0 3px 3px rgba(100, 200, 255, 0.8); cursor: pointer; }
+        .highlight-last { box-shadow: inset 0 0 3px 3px rgba(155, 199, 0, 0.41); }
+        
+        .scroll-y-auto::-webkit-scrollbar { width: 8px; }
+        .scroll-y-auto::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        .no-select { user-select: none; -webkit-user-select: none; }
+        
+        /* Animação suave para o botão de próximo */
+        @keyframes pulse-green {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+        }
+        .btn-pulse { animation: pulse-green 2s infinite; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans flex flex-col">
+
+    <div id="app" class="flex-grow flex flex-col h-screen p-4 max-w-7xl mx-auto w-full">
+        
+        <div v-if="puzzles.length === 0" class="flex flex-col items-center justify-center h-full space-y-8">
+            <div class="text-center">
+                <h1 class="text-4xl font-bold text-emerald-400 mb-2">Woodpecker <span class="text-white">PC</span></h1>
+                <p class="text-slate-400">Puzzles Táticos do Lichess</p>
+            </div>
+
+            <div class="bg-slate-800 p-8 rounded-xl shadow-2xl border border-slate-700 w-full max-w-2xl">
+                <div class="grid grid-cols-2 gap-6 mb-6">
+                    <div>
+                        <label class="block text-xs font-bold text-emerald-400 uppercase mb-2">Tema</label>
+                        <input type="text" v-model="filters.theme" placeholder="ex: mateIn1" 
+                               class="w-full bg-slate-900 border border-slate-600 text-white rounded p-3 focus:border-emerald-500 outline-none font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-emerald-400 uppercase mb-2">Rating</label>
+                        <div class="flex gap-2">
+                            <input type="number" v-model="filters.minRating" class="w-full bg-slate-900 border border-slate-600 rounded p-3 text-center">
+                            <input type="number" v-model="filters.maxRating" class="w-full bg-slate-900 border border-slate-600 rounded p-3 text-center">
+                        </div>
+                    </div>
+                </div>
+
+                <div v-if="!isProcessing" class="border-2 border-dashed border-slate-600 hover:border-emerald-500 hover:bg-slate-700/50 rounded-xl p-8 transition cursor-pointer text-center relative">
+                    <input type="file" @change="startImport" accept=".csv" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full">
+                    <i class="fa-solid fa-cloud-upload-alt text-4xl text-emerald-500 mb-3"></i>
+                    <h3 class="font-bold text-lg text-white">Carregar CSV</h3>
+                </div>
+
+                <div v-else class="text-center py-4">
+                    <div class="flex justify-between text-sm font-bold mb-2">
+                        <span class="text-emerald-400">Encontrados: {{ foundCount }}</span>
+                        <span class="text-slate-500">Meta: {{ targetLimit }}</span>
+                    </div>
+                    <div class="w-full bg-slate-900 rounded-full h-4 mb-2 overflow-hidden border border-slate-700">
+                        <div class="bg-emerald-500 h-full transition-all duration-200" :style="{ width: (foundCount / targetLimit * 100) + '%' }"></div>
+                    </div>
+                    <p class="text-xs text-slate-500 font-mono">Processando arquivo...</p>
+                </div>
+            </div>
+        </div>
+
+        <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full py-2">
+            
+            <div class="lg:col-span-2 flex flex-col h-full">
+                <header class="flex justify-between items-center mb-2 bg-slate-800 p-3 rounded border border-slate-700">
+                    <div class="flex items-center gap-4">
+                        <button @click="resetApp" class="text-slate-400 hover:text-white"><i class="fa-solid fa-arrow-left"></i> Voltar</button>
+                        <h2 class="font-bold text-lg text-white">Puzzle {{ currentPuzzleIndex + 1 }} / {{ puzzles.length }}</h2>
+                    </div>
+                    <div class="text-2xl font-mono text-emerald-400 font-bold">{{ formattedTime }}</div>
+                </header>
+
+                <div class="flex-grow flex items-center justify-center bg-slate-800 rounded-lg border border-slate-700 relative p-2 overflow-hidden no-select">
+                    <div id="myBoard" class="w-full max-w-[85vh] aspect-square"></div>
+
+                    <div v-if="feedback" 
+                         :class="feedback === 'CORRETO' ? 'text-emerald-400 bg-black/60' : 'text-rose-500 bg-black/60'"
+                         class="absolute inset-0 flex items-center justify-center z-20 text-6xl font-black uppercase backdrop-blur-sm pointer-events-none">
+                        {{ feedback }}
+                    </div>
+
+                    <div v-if="!isRunning && !isFinished" class="absolute inset-0 bg-slate-900/95 z-30 flex flex-col items-center justify-center rounded-lg">
+                        <h2 class="text-3xl font-bold text-white mb-2">Pronto!</h2>
+                        <p class="text-slate-400 mb-6">{{ puzzles.length }} puzzles carregados.</p>
+                        <button @click="startTraining" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-4 px-12 rounded-full shadow-lg text-xl transition transform hover:scale-105">
+                            INICIAR
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-4 h-full">
+                
+                <div class="bg-slate-800 p-4 rounded-lg border border-slate-700">
+                    <div v-if="currentPuzzle">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-slate-400 text-xs font-bold uppercase">Rating</span>
+                            <span class="font-mono text-yellow-400 text-lg font-bold">{{ currentPuzzle.rating }}</span>
+                        </div>
+                        <div class="text-xs text-slate-500 truncate">{{ currentPuzzle.themes }}</div>
+                        <a :href="currentPuzzle.url" target="_blank" class="block text-right text-emerald-500 text-xs hover:underline mt-1">Lichess <i class="fa-solid fa-external-link-alt"></i></a>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800 p-4 rounded-lg border border-slate-700">
+                    <h3 class="text-slate-400 text-xs font-bold uppercase mb-3">Controles</h3>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button @click="showSolution" :disabled="!isRunning || isPuzzleSolved" 
+                                class="bg-yellow-600 hover:bg-yellow-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded transition flex flex-col items-center gap-1 active:scale-95">
+                            <i class="fa-solid fa-eye text-xl"></i>
+                            <span class="text-xs uppercase">Ver Resposta</span>
+                        </button>
+                        
+                        <button @click="handleNextClick" :disabled="!isRunning"
+                                :class="isPuzzleSolved ? 'bg-emerald-600 hover:bg-emerald-500 btn-pulse' : 'bg-slate-600 hover:bg-slate-500'"
+                                class="text-white font-bold py-3 px-4 rounded transition flex flex-col items-center gap-1 active:scale-95">
+                            <i :class="isPuzzleSolved ? 'fa-solid fa-check' : 'fa-solid fa-forward'" class="text-xl"></i>
+                            <span class="text-xs uppercase">{{ isPuzzleSolved ? 'Próximo' : 'Pular' }}</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800 p-4 rounded-lg border border-slate-700 flex-grow flex flex-col overflow-hidden">
+                    <h3 class="text-slate-400 text-xs font-bold uppercase mb-2">Histórico</h3>
+                    <div class="flex-grow overflow-y-auto scroll-y-auto pr-2" ref="historyContainer">
+                        <table class="w-full text-sm text-left">
+                            <thead class="text-slate-500 sticky top-0 bg-slate-800">
+                                <tr>
+                                    <th class="pb-2">#</th>
+                                    <th class="pb-2">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody class="text-slate-300">
+                                <tr v-for="(res, idx) in resultHistory" :key="idx" class="border-b border-slate-700/50">
+                                    <td class="py-2 text-xs text-slate-500">{{ idx + 1 }}</td>
+                                    <td :class="{
+                                        'text-emerald-400': res === 'OK',
+                                        'text-rose-400': res === 'ERRO',
+                                        'text-yellow-400': res === 'AJUDA',
+                                        'text-slate-400': res === 'PULOU'
+                                    }" class="font-bold text-xs">{{ res }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, nextTick, watch } = Vue;
+
+        createApp({
+            setup() {
+                const CHUNK_SIZE = 10 * 1024 * 1024;
+                const targetLimit = ref(1000);
+                const filters = ref({ theme: 'mateIn1', minRating: 600, maxRating: 2500 });
+
+                const puzzles = ref([]);
+                const isProcessing = ref(false);
+                const foundCount = ref(0);
+                
+                const board = ref(null);
+                const game = new Chess();
+                const currentPuzzleIndex = ref(0);
+                const moveSequenceIndex = ref(0);
+                const isRunning = ref(false);
+                const isFinished = ref(false);
+                const feedback = ref(null);
+                const selectedSquare = ref(null);
+                const resultHistory = ref([]);
+                const hasUsedHelp = ref(false);
+                const historyContainer = ref(null);
+                
+                // Novo Estado para controlar a pausa no final
+                const isPuzzleSolved = ref(false);
+
+                const elapsedTime = ref(0);
+                const startTime = ref(0);
+                const timerInterval = ref(null);
+
+                const currentPuzzle = computed(() => puzzles.value.length ? puzzles.value[currentPuzzleIndex.value] : null);
+
+                // HELPERS
+                const removeHighlights = () => $('#myBoard .square-55d63').removeClass('highlight-selected highlight-move highlight-last');
+                
+                const highlightSquare = (sq, type) => {
+                    let className = 'highlight-move';
+                    if (type === 'selected') className = 'highlight-selected';
+                    if (type === 'last') className = 'highlight-last';
+                    $('#myBoard .square-' + sq).addClass(className);
+                };
+
+                const showFeedback = (msg) => { feedback.value = msg; setTimeout(() => feedback.value = null, 800); };
+
+                // LOGIC
+                const loadPuzzle = () => {
+                    if (!currentPuzzle.value) return;
+                    const p = currentPuzzle.value;
+                    game.load(p.fen);
+
+                    // Setup lance oponente
+                    const setupMove = p.moves[0];
+                    const from = setupMove.substring(0, 2);
+                    const to = setupMove.substring(2, 4);
+                    const promotion = setupMove.length > 4 ? setupMove.substring(4, 5) : undefined;
+                    
+                    game.move({ from, to, promotion });
+                    board.value.position(game.fen());
+                    board.value.orientation(game.turn() === 'w' ? 'white' : 'black');
+
+                    moveSequenceIndex.value = 1;
+                    selectedSquare.value = null;
+                    hasUsedHelp.value = false;
+                    isPuzzleSolved.value = false; // Reset status
+                    removeHighlights();
+                    highlightSquare(from, 'last');
+                    highlightSquare(to, 'last');
+                };
+
+                const onSquareClick = (square) => {
+                    if (!isRunning.value || isPuzzleSolved.value) return; // Bloqueia se resolvido
+
+                    const piece = game.get(square);
+                    if (piece && piece.color === game.turn()) {
+                        selectedSquare.value = square;
+                        removeHighlights();
+                        highlightSquare(square, 'selected');
+                        game.moves({ square, verbose: true }).forEach(m => highlightSquare(m.to, 'move'));
+                        return;
+                    }
+                    if (selectedSquare.value) tryMove(selectedSquare.value, square);
+                };
+
+                const tryMove = (from, to) => {
+                    const move = game.move({ from, to, promotion: 'q' });
+                    if (!move) { selectedSquare.value = null; removeHighlights(); return; }
+
+                    let uci = move.from + move.to;
+                    if (move.promotion) uci += move.promotion;
+                    const expected = puzzles.value[currentPuzzleIndex.value].moves[moveSequenceIndex.value];
+
+                    if (uci === expected) {
+                        board.value.position(game.fen());
+                        moveSequenceIndex.value++;
+                        selectedSquare.value = null;
+                        removeHighlights();
+                        checkPuzzleStatus();
+                    } else {
+                        game.undo();
+                        showFeedback("ERRO");
+                        selectedSquare.value = null;
+                        removeHighlights();
+                    }
+                };
+
+                const checkPuzzleStatus = () => {
+                    if (moveSequenceIndex.value >= puzzles.value[currentPuzzleIndex.value].moves.length) {
+                        // Puzzle Finalizado
+                        const result = hasUsedHelp.value ? "AJUDA" : "OK";
+                        if (!hasUsedHelp.value) showFeedback("CORRETO");
+                        
+                        resultHistory.value.push(result);
+                        isPuzzleSolved.value = true; // Marca como resolvido e aguarda clique
+
+                    } else {
+                        setTimeout(computerMove, 250);
+                    }
+                };
+
+                const computerMove = () => {
+                    const uci = puzzles.value[currentPuzzleIndex.value].moves[moveSequenceIndex.value];
+                    const from = uci.substring(0, 2);
+                    const to = uci.substring(2, 4);
+                    const promotion = uci.length > 4 ? uci.substring(4, 5) : undefined;
+                    game.move({ from, to, promotion });
+                    board.value.position(game.fen());
+                    moveSequenceIndex.value++;
+                    highlightSquare(from, 'last');
+                    highlightSquare(to, 'last');
+                };
+
+                // --- CONTROLES INTELIGENTES ---
+
+                const handleNextClick = () => {
+                    if (!isRunning.value) return;
+
+                    if (isPuzzleSolved.value) {
+                        // Apenas avança, histórico já foi salvo
+                        nextPuzzle();
+                    } else {
+                        // Usuário desistiu/pulou
+                        resultHistory.value.push("PULOU");
+                        nextPuzzle();
+                    }
+                };
+
+                const showSolution = () => {
+                    if (!isRunning.value || isPuzzleSolved.value) return;
+                    hasUsedHelp.value = true;
+                    const p = currentPuzzle.value;
+                    const uci = p.moves[moveSequenceIndex.value];
+                    const from = uci.substring(0, 2);
+                    const to = uci.substring(2, 4);
+                    const promotion = uci.length > 4 ? uci.substring(4, 5) : undefined;
+                    game.move({ from, to, promotion });
+                    board.value.position(game.fen());
+                    moveSequenceIndex.value++;
+                    highlightSquare(from, 'selected');
+                    highlightSquare(to, 'selected');
+                    checkPuzzleStatus();
+                };
+
+                // IMPORT & INIT
+                const startImport = (event) => {
+                    const file = event.target.files[0];
+                    if (!file) return;
+                    isProcessing.value = true;
+                    puzzles.value = [];
+                    foundCount.value = 0;
+                    const reader = new FileReader();
+                    let offset = 0;
+                    let remainder = "";
+                    let headerMap = null;
+
+                    const readChunk = () => {
+                        if (foundCount.value >= targetLimit.value || offset >= file.size) {
+                            finishImport();
+                            return;
+                        }
+                        const slice = file.slice(offset, offset + CHUNK_SIZE);
+                        reader.readAsText(slice);
+                    };
+
+                    reader.onload = (e) => {
+                        const content = remainder + e.target.result;
+                        const lastNewline = content.lastIndexOf('\n');
+                        let chunkData = (lastNewline !== -1) ? content.substring(0, lastNewline) : "";
+                        remainder = (lastNewline !== -1) ? content.substring(lastNewline + 1) : content;
+                        const lines = chunkData.split('\n');
+                        let startIndex = 0;
+                        if (!headerMap) { headerMap = mapHeaders(lines[0]); startIndex = 1; }
+                        processLines(lines, startIndex, headerMap);
+                        offset += CHUNK_SIZE;
+                        setTimeout(readChunk, 10);
+                    };
+                    reader.readAsText(file.slice(0, CHUNK_SIZE));
+                };
+
+                const mapHeaders = (line) => {
+                    const cols = line.split(',');
+                    return {
+                        fen: cols.findIndex(c => c.includes('FEN')),
+                        moves: cols.findIndex(c => c.includes('Moves')),
+                        rating: cols.findIndex(c => c.includes('Rating')),
+                        themes: cols.findIndex(c => c.includes('Themes')),
+                        url: cols.findIndex(c => c.includes('GameUrl'))
+                    };
+                };
+
+                const processLines = (lines, startIdx, map) => {
+                    const fTheme = filters.value.theme.trim().toLowerCase();
+                    const fMin = filters.value.minRating;
+                    const fMax = filters.value.maxRating;
+                    const idxFen = map.fen > -1 ? map.fen : 1;
+                    const idxMoves = map.moves > -1 ? map.moves : 2;
+                    const idxRating = map.rating > -1 ? map.rating : 3;
+                    const idxThemes = map.themes > -1 ? map.themes : 7;
+                    const idxUrl = map.url > -1 ? map.url : 8;
+
+                    for (let i = startIdx; i < lines.length; i++) {
+                        if (foundCount.value >= targetLimit.value) break;
+                        const line = lines[i];
+                        if (fTheme && !line.toLowerCase().includes(fTheme)) continue;
+                        const cols = line.split(',');
+                        if (cols.length < 5) continue;
+                        const rating = parseInt(cols[idxRating]);
+                        if (isNaN(rating) || rating < fMin || rating > fMax) continue;
+                        puzzles.value.push({
+                            fen: cols[idxFen],
+                            moves: cols[idxMoves].trim().split(' '),
+                            rating: rating,
+                            themes: cols[idxThemes],
+                            url: cols[idxUrl]
+                        });
+                        foundCount.value++;
+                    }
+                };
+
+                const finishImport = () => {
+                    isProcessing.value = false;
+                    if (puzzles.value.length === 0) { alert("Nenhum puzzle encontrado."); return; }
+                    puzzles.value.sort(() => Math.random() - 0.5);
+                    nextTick(() => { initBoard(); loadPuzzle(); });
+                };
+
+                const initBoard = () => {
+                    if(board.value) return;
+                    board.value = Chessboard('myBoard', {
+                        draggable: false,
+                        position: 'start',
+                        pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png'
+                    });
+                    $('#myBoard').on('click', '.square-55d63', function() {
+                        onSquareClick($(this).data('square'));
+                    });
+                    window.addEventListener('resize', board.value.resize);
+                };
+
+                const startTraining = () => {
+                    isRunning.value = true;
+                    startTime.value = Date.now();
+                    timerInterval.value = setInterval(() => elapsedTime.value = Date.now() - startTime.value, 100);
+                };
+
+                const nextPuzzle = () => {
+                    if (currentPuzzleIndex.value < puzzles.value.length - 1) {
+                        currentPuzzleIndex.value++;
+                        loadPuzzle();
+                    } else {
+                        clearInterval(timerInterval.value);
+                        isRunning.value = false;
+                        isFinished.value = true;
+                        alert("Ciclo Finalizado: " + formattedTime.value);
+                    }
+                };
+
+                const formattedTime = computed(() => {
+                    const total = Math.floor(elapsedTime.value / 1000);
+                    return `${String(Math.floor(total / 60)).padStart(2,'0')}:${String(total % 60).padStart(2,'0')}`;
+                });
+                const resetApp = () => location.reload();
+                watch(resultHistory.value, () => {
+                    nextTick(() => { if (historyContainer.value) historyContainer.value.scrollTop = historyContainer.value.scrollHeight; });
+                });
+
+                return {
+                    puzzles, filters, isProcessing, foundCount, targetLimit,
+                    currentPuzzle, currentPuzzleIndex, formattedTime, isRunning, isFinished, feedback, resultHistory, historyContainer,
+                    startImport, startTraining, resetApp, showSolution, handleNextClick, isPuzzleSolved
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
