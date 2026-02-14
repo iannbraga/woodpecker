@@ -22,145 +22,325 @@
         .scroll-y-auto::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
         .no-select { user-select: none; -webkit-user-select: none; }
         
-        /* Animação suave para o botão de próximo */
         @keyframes pulse-green {
             0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
             50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
         }
         .btn-pulse { animation: pulse-green 2s infinite; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .feedback-animation { animation: fadeIn 0.3s ease-out; }
+
+        .transition-all { transition: all 0.2s ease; }
+        
+        .exercise-card {
+            transition: all 0.2s ease;
+            border: 2px solid transparent;
+        }
+        .exercise-card:hover {
+            transform: translateY(-2px);
+            border-color: #10b981;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
+        }
     </style>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen font-sans flex flex-col">
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans">
 
-    <div id="app" class="flex-grow flex flex-col h-screen p-4 max-w-7xl mx-auto w-full">
+    <div id="app" class="min-h-screen p-4">
         
-        <div v-if="puzzles.length === 0" class="flex flex-col items-center justify-center h-full space-y-8">
-            <div class="text-center">
-                <h1 class="text-4xl font-bold text-emerald-400 mb-2">Woodpecker <span class="text-white">PC</span></h1>
-                <p class="text-slate-400">Puzzles Táticos do Lichess</p>
+        <!-- IMPORT SCREEN -->
+        <div v-if="puzzles.length === 0" class="max-w-7xl mx-auto">
+            <div class="text-center mb-8 pt-8">
+                <h1 class="text-5xl font-bold text-emerald-400 mb-2">Woodpecker <span class="text-white">PC</span></h1>
+                <p class="text-slate-400 text-lg">Puzzles Táticos do Lichess</p>
             </div>
 
-            <div class="bg-slate-800 p-8 rounded-xl shadow-2xl border border-slate-700 w-full max-w-2xl">
-                <div class="grid grid-cols-2 gap-6 mb-6">
-                    <div>
-                        <label class="block text-xs font-bold text-emerald-400 uppercase mb-2">Tema</label>
-                        <input type="text" v-model="filters.theme" placeholder="ex: mateIn1" 
-                               class="w-full bg-slate-900 border border-slate-600 text-white rounded p-3 focus:border-emerald-500 outline-none font-mono">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-emerald-400 uppercase mb-2">Rating</label>
-                        <div class="flex gap-2">
-                            <input type="number" v-model="filters.minRating" class="w-full bg-slate-900 border border-slate-600 rounded p-3 text-center">
-                            <input type="number" v-model="filters.maxRating" class="w-full bg-slate-900 border border-slate-600 rounded p-3 text-center">
+            <!-- PREDEFINED EXERCISES -->
+            <div class="mb-12">
+                <h2 class="text-2xl font-bold text-white mb-6 flex items-center gap-3">
+                    <i class="fa-solid fa-list-check text-emerald-400"></i>
+                    Exercícios Disponíveis
+                </h2>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    <div v-for="exercise in availableExercises" :key="exercise.id" 
+                         @click="loadPredefinedExercise(exercise)"
+                         class="exercise-card bg-slate-800 p-5 rounded-lg border border-slate-700 cursor-pointer">
+                        <div class="flex items-start justify-between mb-3">
+                            <div class="flex items-center gap-3">
+                                <i :class="exercise.icon" class="text-3xl text-emerald-400"></i>
+                                <div>
+                                    <h3 class="font-bold text-white text-lg">Parte {{ exercise.part }}</h3>
+                                    <p class="text-xs text-slate-500">Mate em 1</p>
+                                </div>
+                            </div>
+                            <div class="bg-yellow-500/20 text-yellow-400 px-2 py-1 rounded text-xs font-bold">
+                                {{ exercise.rating }}
+                            </div>
+                        </div>
+                        
+                        <p class="text-sm text-slate-400 mb-3">{{ exercise.description }}</p>
+                        
+                        <div class="flex items-center justify-between text-xs text-slate-500">
+                            <span><i class="fa-solid fa-chess-board mr-1"></i> ~1000 puzzles</span>
+                            <span><i class="fa-solid fa-play mr-1"></i> Clique para iniciar</span>
                         </div>
                     </div>
                 </div>
+            </div>
 
-                <div v-if="!isProcessing" class="border-2 border-dashed border-slate-600 hover:border-emerald-500 hover:bg-slate-700/50 rounded-xl p-8 transition cursor-pointer text-center relative">
-                    <input type="file" @change="startImport" accept=".csv" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full">
-                    <i class="fa-solid fa-cloud-upload-alt text-4xl text-emerald-500 mb-3"></i>
-                    <h3 class="font-bold text-lg text-white">Carregar CSV</h3>
-                </div>
+            <!-- DIVIDER -->
+            <div class="flex items-center gap-4 mb-8">
+                <div class="flex-1 h-px bg-slate-700"></div>
+                <span class="text-slate-500 text-sm font-bold">OU</span>
+                <div class="flex-1 h-px bg-slate-700"></div>
+            </div>
 
-                <div v-else class="text-center py-4">
-                    <div class="flex justify-between text-sm font-bold mb-2">
-                        <span class="text-emerald-400">Encontrados: {{ foundCount }}</span>
-                        <span class="text-slate-500">Meta: {{ targetLimit }}</span>
+            <!-- CUSTOM IMPORT -->
+            <div class="max-w-3xl mx-auto">
+                <h2 class="text-2xl font-bold text-white mb-6 flex items-center gap-3">
+                    <i class="fa-solid fa-file-import text-emerald-400"></i>
+                    Importe seu Próprio Arquivo CSV
+                </h2>
+                
+                <div class="bg-slate-800 p-8 rounded-xl shadow-2xl border border-slate-700">
+                    <div class="grid grid-cols-2 gap-6 mb-6">
+                        <div>
+                            <label class="block text-xs font-bold text-emerald-400 uppercase mb-2">Tema</label>
+                            <input type="text" v-model="filters.theme" placeholder="ex: mateIn1" 
+                                   class="w-full bg-slate-900 border border-slate-600 text-white rounded p-3 focus:border-emerald-500 outline-none font-mono">
+                            <p class="text-xs text-slate-500 mt-1">Deixe vazio para todos os temas</p>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-emerald-400 uppercase mb-2">Rating</label>
+                            <div class="flex gap-2">
+                                <input type="number" v-model.number="filters.minRating" placeholder="Min" 
+                                       class="w-full bg-slate-900 border border-slate-600 rounded p-3 text-center focus:border-emerald-500 outline-none">
+                                <input type="number" v-model.number="filters.maxRating" placeholder="Max" 
+                                       class="w-full bg-slate-900 border border-slate-600 rounded p-3 text-center focus:border-emerald-500 outline-none">
+                            </div>
+                        </div>
                     </div>
-                    <div class="w-full bg-slate-900 rounded-full h-4 mb-2 overflow-hidden border border-slate-700">
-                        <div class="bg-emerald-500 h-full transition-all duration-200" :style="{ width: (foundCount / targetLimit * 100) + '%' }"></div>
+
+                    <div class="mb-6">
+                        <label class="block text-xs font-bold text-emerald-400 uppercase mb-2">Quantidade de Puzzles</label>
+                        <input type="number" v-model.number="targetLimit" min="10" max="10000" 
+                               class="w-full bg-slate-900 border border-slate-600 rounded p-3 text-center focus:border-emerald-500 outline-none">
                     </div>
-                    <p class="text-xs text-slate-500 font-mono">Processando arquivo...</p>
+
+                    <div v-if="!isProcessing" class="border-2 border-dashed border-slate-600 hover:border-emerald-500 hover:bg-slate-700/50 rounded-xl p-10 transition cursor-pointer text-center relative">
+                        <input type="file" @change="startImport" accept=".csv" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full">
+                        <i class="fa-solid fa-cloud-upload-alt text-5xl text-emerald-500 mb-4"></i>
+                        <h3 class="font-bold text-xl text-white mb-2">Carregar Arquivo CSV</h3>
+                        <p class="text-sm text-slate-500">Clique ou arraste um arquivo</p>
+                    </div>
+
+                    <div v-else class="text-center py-6">
+                        <div class="flex justify-between text-sm font-bold mb-3">
+                            <span class="text-emerald-400">Encontrados: {{ foundCount }}</span>
+                            <span class="text-slate-500">Meta: {{ targetLimit }}</span>
+                        </div>
+                        <div class="w-full bg-slate-900 rounded-full h-5 mb-3 overflow-hidden border border-slate-700">
+                            <div class="bg-emerald-500 h-full transition-all duration-200" 
+                                 :style="{ width: Math.min((foundCount / targetLimit * 100), 100) + '%' }"></div>
+                        </div>
+                        <p class="text-sm text-slate-400 font-mono mb-2">Processando... ({{ processedLines }} linhas)</p>
+                        <button @click="cancelImport" class="text-sm text-rose-400 hover:text-rose-300 font-bold">
+                            <i class="fa-solid fa-times mr-1"></i> Cancelar
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full py-2">
-            
-            <div class="lg:col-span-2 flex flex-col h-full">
-                <header class="flex justify-between items-center mb-2 bg-slate-800 p-3 rounded border border-slate-700">
-                    <div class="flex items-center gap-4">
-                        <button @click="resetApp" class="text-slate-400 hover:text-white"><i class="fa-solid fa-arrow-left"></i> Voltar</button>
-                        <h2 class="font-bold text-lg text-white">Puzzle {{ currentPuzzleIndex + 1 }} / {{ puzzles.length }}</h2>
-                    </div>
-                    <div class="text-2xl font-mono text-emerald-400 font-bold">{{ formattedTime }}</div>
-                </header>
-
-                <div class="flex-grow flex items-center justify-center bg-slate-800 rounded-lg border border-slate-700 relative p-2 overflow-hidden no-select">
-                    <div id="myBoard" class="w-full max-w-[85vh] aspect-square"></div>
-
-                    <div v-if="feedback" 
-                         :class="feedback === 'CORRETO' ? 'text-emerald-400 bg-black/60' : 'text-rose-500 bg-black/60'"
-                         class="absolute inset-0 flex items-center justify-center z-20 text-6xl font-black uppercase backdrop-blur-sm pointer-events-none">
-                        {{ feedback }}
-                    </div>
-
-                    <div v-if="!isRunning && !isFinished" class="absolute inset-0 bg-slate-900/95 z-30 flex flex-col items-center justify-center rounded-lg">
-                        <h2 class="text-3xl font-bold text-white mb-2">Pronto!</h2>
-                        <p class="text-slate-400 mb-6">{{ puzzles.length }} puzzles carregados.</p>
-                        <button @click="startTraining" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-4 px-12 rounded-full shadow-lg text-xl transition transform hover:scale-105">
-                            INICIAR
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <div class="flex flex-col gap-4 h-full">
+        <!-- TRAINING SCREEN -->
+        <div v-else class="max-w-7xl mx-auto">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 py-4">
                 
-                <div class="bg-slate-800 p-4 rounded-lg border border-slate-700">
-                    <div v-if="currentPuzzle">
-                        <div class="flex justify-between items-center mb-2">
-                            <span class="text-slate-400 text-xs font-bold uppercase">Rating</span>
-                            <span class="font-mono text-yellow-400 text-lg font-bold">{{ currentPuzzle.rating }}</span>
+                <!-- BOARD SECTION -->
+                <div class="lg:col-span-2 flex flex-col">
+                    <header class="flex justify-between items-center mb-4 bg-slate-800 p-4 rounded-lg border border-slate-700">
+                        <div class="flex items-center gap-4">
+                            <button @click="confirmReset" class="text-slate-400 hover:text-white transition">
+                                <i class="fa-solid fa-arrow-left mr-2"></i> Voltar
+                            </button>
+                            <h2 class="font-bold text-xl text-white">
+                                Puzzle {{ currentPuzzleIndex + 1 }} / {{ puzzles.length }}
+                            </h2>
+                            <span v-if="currentExercise" class="text-sm text-emerald-400 font-bold">
+                                ({{ currentExercise.title }})
+                            </span>
                         </div>
-                        <div class="text-xs text-slate-500 truncate">{{ currentPuzzle.themes }}</div>
-                        <a :href="currentPuzzle.url" target="_blank" class="block text-right text-emerald-500 text-xs hover:underline mt-1">Lichess <i class="fa-solid fa-external-link-alt"></i></a>
+                        <div class="flex items-center gap-6">
+                            <div class="text-sm text-slate-400 flex gap-3">
+                                <span class="text-emerald-400 font-bold">✓ {{ stats.correct }}</span>
+                                <span class="text-rose-400 font-bold">✗ {{ stats.errors }}</span>
+                                <span class="text-yellow-400 font-bold">? {{ stats.helped }}</span>
+                                <span class="text-slate-500 font-bold">⊳ {{ stats.skipped }}</span>
+                            </div>
+                            <div class="text-2xl font-mono text-emerald-400 font-bold">{{ formattedTime }}</div>
+                        </div>
+                    </header>
+
+                    <div class="flex-grow flex items-center justify-center bg-slate-800 rounded-lg border border-slate-700 relative p-4 overflow-hidden no-select" style="min-height: 500px;">
+                        <div id="myBoard" style="width: 100%; max-width: min(85vh, 100%);"></div>
+
+                        <!-- FEEDBACK OVERLAY -->
+                        <div v-if="feedback" 
+                             :class="[
+                                 'absolute inset-0 flex items-center justify-center z-20 text-6xl font-black uppercase backdrop-blur-sm pointer-events-none feedback-animation',
+                                 feedback === 'CORRETO' ? 'text-emerald-400 bg-black/60' : 'text-rose-500 bg-black/60'
+                             ]">
+                            <div class="flex flex-col items-center">
+                                <i :class="feedback === 'CORRETO' ? 'fa-solid fa-check-circle' : 'fa-solid fa-times-circle'" 
+                                   class="text-8xl mb-4"></i>
+                                {{ feedback }}
+                            </div>
+                        </div>
+
+                        <!-- START OVERLAY -->
+                        <div v-if="!isRunning && !isFinished" class="absolute inset-0 bg-slate-900/95 z-30 flex flex-col items-center justify-center rounded-lg">
+                            <i class="fa-solid fa-chess text-7xl text-emerald-500 mb-6"></i>
+                            <h2 class="text-4xl font-bold text-white mb-3">Pronto para começar!</h2>
+                            <p class="text-slate-400 text-lg mb-2">{{ puzzles.length }} puzzles carregados</p>
+                            <p v-if="currentExercise" class="text-emerald-400 font-bold mb-8">{{ currentExercise.title }}</p>
+                            <button @click="startTraining" 
+                                    class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-5 px-16 rounded-full shadow-lg text-2xl transition transform hover:scale-105 active:scale-95">
+                                <i class="fa-solid fa-play mr-3"></i> INICIAR
+                            </button>
+                        </div>
+
+                        <!-- FINISH OVERLAY -->
+                        <div v-if="isFinished" class="absolute inset-0 bg-slate-900/95 z-30 flex flex-col items-center justify-center rounded-lg p-8">
+                            <i class="fa-solid fa-trophy text-7xl text-yellow-400 mb-6"></i>
+                            <h2 class="text-4xl font-bold text-white mb-3">Ciclo Finalizado!</h2>
+                            <p v-if="currentExercise" class="text-emerald-400 font-bold mb-2">{{ currentExercise.title }}</p>
+                            <p class="text-slate-400 text-lg mb-8">Tempo total: {{ formattedTime }}</p>
+                            
+                            <div class="grid grid-cols-2 gap-4 mb-8 w-full max-w-lg">
+                                <div class="bg-slate-800 p-6 rounded-lg text-center border border-slate-700">
+                                    <div class="text-4xl font-bold text-emerald-400 mb-2">{{ stats.correct }}</div>
+                                    <div class="text-xs text-slate-400 uppercase font-bold">Corretos</div>
+                                </div>
+                                <div class="bg-slate-800 p-6 rounded-lg text-center border border-slate-700">
+                                    <div class="text-4xl font-bold text-rose-400 mb-2">{{ stats.errors }}</div>
+                                    <div class="text-xs text-slate-400 uppercase font-bold">Erros</div>
+                                </div>
+                                <div class="bg-slate-800 p-6 rounded-lg text-center border border-slate-700">
+                                    <div class="text-4xl font-bold text-yellow-400 mb-2">{{ stats.helped }}</div>
+                                    <div class="text-xs text-slate-400 uppercase font-bold">Com Ajuda</div>
+                                </div>
+                                <div class="bg-slate-800 p-6 rounded-lg text-center border border-slate-700">
+                                    <div class="text-4xl font-bold text-slate-500 mb-2">{{ stats.skipped }}</div>
+                                    <div class="text-xs text-slate-400 uppercase font-bold">Pulados</div>
+                                </div>
+                            </div>
+
+                            <div class="text-center text-slate-300 mb-8">
+                                <p class="text-2xl">Taxa de acerto: <span class="text-emerald-400 font-bold">{{ accuracyRate }}%</span></p>
+                            </div>
+
+                            <button @click="resetApp" 
+                                    class="bg-slate-600 hover:bg-slate-500 text-white font-bold py-4 px-10 rounded-full shadow-lg text-lg transition transform hover:scale-105">
+                                <i class="fa-solid fa-redo mr-2"></i> Novo Ciclo
+                            </button>
+                        </div>
                     </div>
                 </div>
 
-                <div class="bg-slate-800 p-4 rounded-lg border border-slate-700">
-                    <h3 class="text-slate-400 text-xs font-bold uppercase mb-3">Controles</h3>
-                    <div class="grid grid-cols-2 gap-3">
-                        <button @click="showSolution" :disabled="!isRunning || isPuzzleSolved" 
-                                class="bg-yellow-600 hover:bg-yellow-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded transition flex flex-col items-center gap-1 active:scale-95">
-                            <i class="fa-solid fa-eye text-xl"></i>
-                            <span class="text-xs uppercase">Ver Resposta</span>
-                        </button>
-                        
-                        <button @click="handleNextClick" :disabled="!isRunning"
-                                :class="isPuzzleSolved ? 'bg-emerald-600 hover:bg-emerald-500 btn-pulse' : 'bg-slate-600 hover:bg-slate-500'"
-                                class="text-white font-bold py-3 px-4 rounded transition flex flex-col items-center gap-1 active:scale-95">
-                            <i :class="isPuzzleSolved ? 'fa-solid fa-check' : 'fa-solid fa-forward'" class="text-xl"></i>
-                            <span class="text-xs uppercase">{{ isPuzzleSolved ? 'Próximo' : 'Pular' }}</span>
-                        </button>
+                <!-- SIDE PANEL -->
+                <div class="flex flex-col gap-4">
+                    
+                    <!-- PUZZLE INFO -->
+                    <div class="bg-slate-800 p-5 rounded-lg border border-slate-700">
+                        <div v-if="currentPuzzle">
+                            <div class="flex justify-between items-center mb-4">
+                                <span class="text-slate-400 text-xs font-bold uppercase">Rating</span>
+                                <span class="font-mono text-yellow-400 text-3xl font-bold">{{ currentPuzzle.rating }}</span>
+                            </div>
+                            <div class="mb-3">
+                                <span class="text-slate-500 text-xs uppercase font-bold">Temas:</span>
+                                <div class="flex flex-wrap gap-2 mt-2">
+                                    <span v-for="theme in currentPuzzle.themesArray" :key="theme" 
+                                          class="text-xs bg-slate-700 px-3 py-1 rounded-full">{{ theme }}</span>
+                                </div>
+                            </div>
+                            <a :href="currentPuzzle.url" target="_blank" 
+                               class="block text-right text-emerald-500 text-sm hover:underline mt-3 font-bold">
+                                Ver no Lichess <i class="fa-solid fa-external-link-alt ml-1"></i>
+                            </a>
+                        </div>
                     </div>
-                </div>
 
-                <div class="bg-slate-800 p-4 rounded-lg border border-slate-700 flex-grow flex flex-col overflow-hidden">
-                    <h3 class="text-slate-400 text-xs font-bold uppercase mb-2">Histórico</h3>
-                    <div class="flex-grow overflow-y-auto scroll-y-auto pr-2" ref="historyContainer">
-                        <table class="w-full text-sm text-left">
-                            <thead class="text-slate-500 sticky top-0 bg-slate-800">
-                                <tr>
-                                    <th class="pb-2">#</th>
-                                    <th class="pb-2">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody class="text-slate-300">
-                                <tr v-for="(res, idx) in resultHistory" :key="idx" class="border-b border-slate-700/50">
-                                    <td class="py-2 text-xs text-slate-500">{{ idx + 1 }}</td>
-                                    <td :class="{
-                                        'text-emerald-400': res === 'OK',
-                                        'text-rose-400': res === 'ERRO',
-                                        'text-yellow-400': res === 'AJUDA',
-                                        'text-slate-400': res === 'PULOU'
-                                    }" class="font-bold text-xs">{{ res }}</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <!-- CONTROLS -->
+                    <div class="bg-slate-800 p-5 rounded-lg border border-slate-700">
+                        <h3 class="text-slate-400 text-xs font-bold uppercase mb-4">Controles</h3>
+                        <div class="grid grid-cols-2 gap-3">
+                            <button @click="showSolution" 
+                                    :disabled="!isRunning || isPuzzleSolved" 
+                                    class="bg-yellow-600 hover:bg-yellow-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-bold py-4 px-4 rounded-lg transition-all flex flex-col items-center gap-2 active:scale-95">
+                                <i class="fa-solid fa-eye text-2xl"></i>
+                                <span class="text-xs uppercase font-bold">Ver Solução</span>
+                            </button>
+                            
+                            <button @click="handleNextClick" 
+                                    :disabled="!isRunning"
+                                    :class="isPuzzleSolved ? 'bg-emerald-600 hover:bg-emerald-500 btn-pulse' : 'bg-slate-600 hover:bg-slate-500'"
+                                    class="text-white font-bold py-4 px-4 rounded-lg transition-all flex flex-col items-center gap-2 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed">
+                                <i :class="isPuzzleSolved ? 'fa-solid fa-check' : 'fa-solid fa-forward'" class="text-2xl"></i>
+                                <span class="text-xs uppercase font-bold">{{ isPuzzleSolved ? 'Próximo' : 'Pular' }}</span>
+                            </button>
+
+                            <button @click="undoMove" 
+                                    :disabled="!canUndo"
+                                    class="col-span-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-bold py-4 px-4 rounded-lg transition-all flex items-center justify-center gap-2 active:scale-95">
+                                <i class="fa-solid fa-undo text-lg"></i>
+                                <span class="text-sm uppercase font-bold">Desfazer Movimento</span>
+                            </button>
+                        </div>
                     </div>
-                </div>
 
+                    <!-- HISTORY -->
+                    <div class="bg-slate-800 p-5 rounded-lg border border-slate-700 flex-grow flex flex-col overflow-hidden">
+                        <h3 class="text-slate-400 text-xs font-bold uppercase mb-3">Histórico de Puzzles</h3>
+                        <div class="flex-grow overflow-y-auto scroll-y-auto pr-2" ref="historyContainer" style="max-height: 400px;">
+                            <table class="w-full text-sm text-left">
+                                <thead class="text-slate-500 sticky top-0 bg-slate-800">
+                                    <tr class="border-b border-slate-700">
+                                        <th class="pb-3 font-bold">#</th>
+                                        <th class="pb-3 font-bold">Status</th>
+                                        <th class="pb-3 text-right font-bold">Rating</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="text-slate-300">
+                                    <tr v-for="(res, idx) in resultHistory" :key="idx" 
+                                        class="border-b border-slate-700/50 hover:bg-slate-700/30 transition">
+                                        <td class="py-3 text-xs text-slate-500 font-mono">{{ idx + 1 }}</td>
+                                        <td :class="{
+                                            'text-emerald-400': res.status === 'OK',
+                                            'text-rose-400': res.status === 'ERRO',
+                                            'text-yellow-400': res.status === 'AJUDA',
+                                            'text-slate-400': res.status === 'PULOU'
+                                        }" class="font-bold text-sm">
+                                            <i :class="{
+                                                'fa-check-circle': res.status === 'OK',
+                                                'fa-times-circle': res.status === 'ERRO',
+                                                'fa-question-circle': res.status === 'AJUDA',
+                                                'fa-forward': res.status === 'PULOU'
+                                            }" class="fa-solid mr-2"></i>
+                                            {{ res.status }}
+                                        </td>
+                                        <td class="text-xs text-slate-400 text-right font-mono">{{ res.rating }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
             </div>
         </div>
     </div>
@@ -170,14 +350,37 @@
 
         createApp({
             setup() {
-                const CHUNK_SIZE = 10 * 1024 * 1024;
+                // ==================== CONSTANTS ====================
+                const CHUNK_SIZE = 5 * 1024 * 1024;
+                const DEFAULT_FILTERS = { theme: '', minRating: 0, maxRating: 9999 };
+                
+                // Predefined exercises
+                const availableExercises = ref([
+                    { id: 1, title: 'Mate em 1 - Parte 1', description: 'Puzzles básicos para iniciantes', rating: '0-500', part: 1, file: 'puzzles/mateIn1_rating_0_to_500_part_1.csv', icon: 'fa-solid fa-chess-pawn', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 },
+                    { id: 2, title: 'Mate em 1 - Parte 2', description: 'Puzzles básicos para iniciantes', rating: '0-500', part: 2, file: 'puzzles/mateIn1_rating_0_to_500_part_2.csv', icon: 'fa-solid fa-chess-pawn', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 },
+                    { id: 3, title: 'Mate em 1 - Parte 3', description: 'Puzzles básicos para iniciantes', rating: '0-500', part: 3, file: 'puzzles/mateIn1_rating_0_to_500_part_3.csv', icon: 'fa-solid fa-chess-pawn', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 },
+                    { id: 4, title: 'Mate em 1 - Parte 4', description: 'Continue praticando mate em 1', rating: '0-500', part: 4, file: 'puzzles/mateIn1_rating_0_to_500_part_4.csv', icon: 'fa-solid fa-chess-knight', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 },
+                    { id: 5, title: 'Mate em 1 - Parte 5', description: 'Continue praticando mate em 1', rating: '0-500', part: 5, file: 'puzzles/mateIn1_rating_0_to_500_part_5.csv', icon: 'fa-solid fa-chess-knight', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 },
+                    { id: 6, title: 'Mate em 1 - Parte 6', description: 'Continue praticando mate em 1', rating: '0-500', part: 6, file: 'puzzles/mateIn1_rating_0_to_500_part_6.csv', icon: 'fa-solid fa-chess-knight', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 },
+                    { id: 7, title: 'Mate em 1 - Parte 7', description: 'Aperfeiçoe seus padrões de mate', rating: '0-500', part: 7, file: 'puzzles/mateIn1_rating_0_to_500_part_7.csv', icon: 'fa-solid fa-chess-bishop', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 },
+                    { id: 8, title: 'Mate em 1 - Parte 8', description: 'Aperfeiçoe seus padrões de mate', rating: '0-500', part: 8, file: 'puzzles/mateIn1_rating_0_to_500_part_8.csv', icon: 'fa-solid fa-chess-bishop', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 },
+                    { id: 9, title: 'Mate em 1 - Parte 9', description: 'Aperfeiçoe seus padrões de mate', rating: '0-500', part: 9, file: 'puzzles/mateIn1_rating_0_to_500_part_9.csv', icon: 'fa-solid fa-chess-bishop', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 },
+                    { id: 10, title: 'Mate em 1 - Parte 10', description: 'Domine os padrões de mate', rating: '0-500', part: 10, file: 'puzzles/mateIn1_rating_0_to_500_part_10.csv', icon: 'fa-solid fa-chess-rook', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 },
+                    { id: 11, title: 'Mate em 1 - Parte 11', description: 'Domine os padrões de mate', rating: '0-500', part: 11, file: 'puzzles/mateIn1_rating_0_to_500_part_11.csv', icon: 'fa-solid fa-chess-rook', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 },
+                    { id: 12, title: 'Mate em 1 - Parte 12', description: 'Domine os padrões de mate', rating: '0-500', part: 12, file: 'puzzles/mateIn1_rating_0_to_500_part_12.csv', icon: 'fa-solid fa-chess-queen', theme: 'mateIn1', minRating: 0, maxRating: 500, limit: 1000 }
+                ]);
+                
+                // ==================== STATE ====================
                 const targetLimit = ref(1000);
-                const filters = ref({ theme: 'mateIn1', minRating: 600, maxRating: 2500 });
-
+                const filters = ref({ ...DEFAULT_FILTERS });
                 const puzzles = ref([]);
                 const isProcessing = ref(false);
                 const foundCount = ref(0);
+                const processedLines = ref(0);
+                const cancelImportFlag = ref(false);
+                const currentExercise = ref(null);
                 
+                // Chess state
                 const board = ref(null);
                 const game = new Chess();
                 const currentPuzzleIndex = ref(0);
@@ -188,19 +391,60 @@
                 const selectedSquare = ref(null);
                 const resultHistory = ref([]);
                 const hasUsedHelp = ref(false);
+                const isPuzzleSolved = ref(false);
+                const moveHistory = ref([]);
                 const historyContainer = ref(null);
                 
-                // Novo Estado para controlar a pausa no final
-                const isPuzzleSolved = ref(false);
-
+                // Timer state
                 const elapsedTime = ref(0);
                 const startTime = ref(0);
                 const timerInterval = ref(null);
 
-                const currentPuzzle = computed(() => puzzles.value.length ? puzzles.value[currentPuzzleIndex.value] : null);
+                // ==================== COMPUTED ====================
+                const currentPuzzle = computed(() => {
+                    if (!puzzles.value.length) return null;
+                    const puzzle = puzzles.value[currentPuzzleIndex.value];
+                    return {
+                        ...puzzle,
+                        themesArray: puzzle.themes ? puzzle.themes.split(' ').filter(t => t) : []
+                    };
+                });
 
-                // HELPERS
-                const removeHighlights = () => $('#myBoard .square-55d63').removeClass('highlight-selected highlight-move highlight-last');
+                const stats = computed(() => {
+                    return {
+                        correct: resultHistory.value.filter(r => r.status === 'OK').length,
+                        errors: resultHistory.value.filter(r => r.status === 'ERRO').length,
+                        helped: resultHistory.value.filter(r => r.status === 'AJUDA').length,
+                        skipped: resultHistory.value.filter(r => r.status === 'PULOU').length
+                    };
+                });
+
+                const accuracyRate = computed(() => {
+                    const total = resultHistory.value.length;
+                    if (total === 0) return 0;
+                    return Math.round((stats.value.correct / total) * 100);
+                });
+
+                const formattedTime = computed(() => {
+                    const total = Math.floor(elapsedTime.value / 1000);
+                    const hours = Math.floor(total / 3600);
+                    const minutes = Math.floor((total % 3600) / 60);
+                    const seconds = total % 60;
+                    
+                    if (hours > 0) {
+                        return `${hours}:${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`;
+                    }
+                    return `${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`;
+                });
+
+                const canUndo = computed(() => {
+                    return isRunning.value && !isPuzzleSolved.value && moveHistory.value.length > 0;
+                });
+
+                // ==================== BOARD HELPERS ====================
+                const removeHighlights = () => {
+                    $('#myBoard .square-55d63').removeClass('highlight-selected highlight-move highlight-last');
+                };
                 
                 const highlightSquare = (sq, type) => {
                     let className = 'highlight-move';
@@ -209,15 +453,18 @@
                     $('#myBoard .square-' + sq).addClass(className);
                 };
 
-                const showFeedback = (msg) => { feedback.value = msg; setTimeout(() => feedback.value = null, 800); };
+                const showFeedback = (msg, duration = 800) => {
+                    feedback.value = msg;
+                    setTimeout(() => feedback.value = null, duration);
+                };
 
-                // LOGIC
+                // ==================== PUZZLE LOGIC ====================
                 const loadPuzzle = () => {
                     if (!currentPuzzle.value) return;
+                    
                     const p = currentPuzzle.value;
                     game.load(p.fen);
 
-                    // Setup lance oponente
                     const setupMove = p.moves[0];
                     const from = setupMove.substring(0, 2);
                     const to = setupMove.substring(2, 4);
@@ -230,14 +477,15 @@
                     moveSequenceIndex.value = 1;
                     selectedSquare.value = null;
                     hasUsedHelp.value = false;
-                    isPuzzleSolved.value = false; // Reset status
+                    isPuzzleSolved.value = false;
+                    moveHistory.value = [];
                     removeHighlights();
                     highlightSquare(from, 'last');
                     highlightSquare(to, 'last');
                 };
 
                 const onSquareClick = (square) => {
-                    if (!isRunning.value || isPuzzleSolved.value) return; // Bloqueia se resolvido
+                    if (!isRunning.value || isPuzzleSolved.value) return;
 
                     const piece = game.get(square);
                     if (piece && piece.color === game.turn()) {
@@ -247,18 +495,26 @@
                         game.moves({ square, verbose: true }).forEach(m => highlightSquare(m.to, 'move'));
                         return;
                     }
-                    if (selectedSquare.value) tryMove(selectedSquare.value, square);
+                    
+                    if (selectedSquare.value) {
+                        tryMove(selectedSquare.value, square);
+                    }
                 };
 
                 const tryMove = (from, to) => {
                     const move = game.move({ from, to, promotion: 'q' });
-                    if (!move) { selectedSquare.value = null; removeHighlights(); return; }
+                    if (!move) {
+                        selectedSquare.value = null;
+                        removeHighlights();
+                        return;
+                    }
 
                     let uci = move.from + move.to;
                     if (move.promotion) uci += move.promotion;
                     const expected = puzzles.value[currentPuzzleIndex.value].moves[moveSequenceIndex.value];
 
                     if (uci === expected) {
+                        moveHistory.value.push({ uci, moveIndex: moveSequenceIndex.value });
                         board.value.position(game.fen());
                         moveSequenceIndex.value++;
                         selectedSquare.value = null;
@@ -274,15 +530,18 @@
 
                 const checkPuzzleStatus = () => {
                     if (moveSequenceIndex.value >= puzzles.value[currentPuzzleIndex.value].moves.length) {
-                        // Puzzle Finalizado
                         const result = hasUsedHelp.value ? "AJUDA" : "OK";
-                        if (!hasUsedHelp.value) showFeedback("CORRETO");
+                        if (!hasUsedHelp.value) {
+                            showFeedback("CORRETO", 1200);
+                        }
                         
-                        resultHistory.value.push(result);
-                        isPuzzleSolved.value = true; // Marca como resolvido e aguarda clique
-
+                        resultHistory.value.push({
+                            status: result,
+                            rating: currentPuzzle.value.rating
+                        });
+                        isPuzzleSolved.value = true;
                     } else {
-                        setTimeout(computerMove, 250);
+                        setTimeout(computerMove, 300);
                     }
                 };
 
@@ -291,61 +550,165 @@
                     const from = uci.substring(0, 2);
                     const to = uci.substring(2, 4);
                     const promotion = uci.length > 4 ? uci.substring(4, 5) : undefined;
+                    
                     game.move({ from, to, promotion });
                     board.value.position(game.fen());
                     moveSequenceIndex.value++;
+                    
+                    removeHighlights();
                     highlightSquare(from, 'last');
                     highlightSquare(to, 'last');
                 };
 
-                // --- CONTROLES INTELIGENTES ---
+                const undoMove = () => {
+                    if (!canUndo.value) return;
+                    
+                    const lastMove = moveHistory.value.pop();
+                    if (!lastMove) return;
 
+                    game.undo();
+                    if (game.history().length > 1) {
+                        game.undo();
+                    }
+                    
+                    board.value.position(game.fen());
+                    moveSequenceIndex.value = lastMove.moveIndex;
+                    selectedSquare.value = null;
+                    removeHighlights();
+                };
+
+                // ==================== CONTROLS ====================
                 const handleNextClick = () => {
                     if (!isRunning.value) return;
 
                     if (isPuzzleSolved.value) {
-                        // Apenas avança, histórico já foi salvo
                         nextPuzzle();
                     } else {
-                        // Usuário desistiu/pulou
-                        resultHistory.value.push("PULOU");
+                        resultHistory.value.push({
+                            status: "PULOU",
+                            rating: currentPuzzle.value.rating
+                        });
                         nextPuzzle();
                     }
                 };
 
                 const showSolution = () => {
                     if (!isRunning.value || isPuzzleSolved.value) return;
+                    
                     hasUsedHelp.value = true;
                     const p = currentPuzzle.value;
                     const uci = p.moves[moveSequenceIndex.value];
                     const from = uci.substring(0, 2);
                     const to = uci.substring(2, 4);
                     const promotion = uci.length > 4 ? uci.substring(4, 5) : undefined;
+                    
                     game.move({ from, to, promotion });
                     board.value.position(game.fen());
                     moveSequenceIndex.value++;
+                    
+                    removeHighlights();
                     highlightSquare(from, 'selected');
                     highlightSquare(to, 'selected');
+                    
                     checkPuzzleStatus();
                 };
 
-                // IMPORT & INIT
-                const startImport = (event) => {
-                    const file = event.target.files[0];
-                    if (!file) return;
+                const nextPuzzle = () => {
+                    if (currentPuzzleIndex.value < puzzles.value.length - 1) {
+                        currentPuzzleIndex.value++;
+                        loadPuzzle();
+                    } else {
+                        finishTraining();
+                    }
+                };
+
+                const startTraining = () => {
+                    isRunning.value = true;
+                    startTime.value = Date.now();
+                    timerInterval.value = setInterval(() => {
+                        elapsedTime.value = Date.now() - startTime.value;
+                    }, 100);
+                };
+
+                const finishTraining = () => {
+                    clearInterval(timerInterval.value);
+                    isRunning.value = false;
+                    isFinished.value = true;
+                };
+
+                // ==================== PREDEFINED EXERCISE ====================
+                const loadPredefinedExercise = async (exercise) => {
+                    currentExercise.value = exercise;
                     isProcessing.value = true;
                     puzzles.value = [];
                     foundCount.value = 0;
+                    processedLines.value = 0;
+                    
+                    try {
+                        const response = await fetch(exercise.file);
+                        if (!response.ok) {
+                            throw new Error(`Arquivo não encontrado: ${exercise.file}`);
+                        }
+                        
+                        const text = await response.text();
+                        const lines = text.split('\n');
+                        
+                        let headerMap = mapHeaders(lines[0]);
+                        
+                        filters.value.theme = exercise.theme || '';
+                        filters.value.minRating = exercise.minRating || 0;
+                        filters.value.maxRating = exercise.maxRating || 9999;
+                        targetLimit.value = exercise.limit || 1000;
+                        
+                        processLines(lines, 1, headerMap);
+                        finishImport();
+                        
+                    } catch (error) {
+                        console.error('Erro ao carregar exercício:', error);
+                        alert(`Erro ao carregar exercício: ${error.message}\n\nVerifique se o arquivo está no caminho correto.`);
+                        isProcessing.value = false;
+                        currentExercise.value = null;
+                    }
+                };
+
+                // ==================== IMPORT LOGIC ====================
+                const startImport = (event) => {
+                    const file = event.target.files[0];
+                    if (!file) return;
+                    
+                    if (!file.name.endsWith('.csv')) {
+                        alert('Por favor, selecione um arquivo CSV válido.');
+                        return;
+                    }
+                    
+                    if (file.size > 500 * 1024 * 1024) {
+                        alert('Arquivo muito grande. Máximo: 500MB');
+                        return;
+                    }
+
+                    currentExercise.value = null;
+                    isProcessing.value = true;
+                    puzzles.value = [];
+                    foundCount.value = 0;
+                    processedLines.value = 0;
+                    cancelImportFlag.value = false;
+                    
                     const reader = new FileReader();
                     let offset = 0;
                     let remainder = "";
                     let headerMap = null;
 
                     const readChunk = () => {
+                        if (cancelImportFlag.value) {
+                            isProcessing.value = false;
+                            return;
+                        }
+
                         if (foundCount.value >= targetLimit.value || offset >= file.size) {
                             finishImport();
                             return;
                         }
+                        
                         const slice = file.slice(offset, offset + CHUNK_SIZE);
                         reader.readAsText(slice);
                     };
@@ -355,107 +718,151 @@
                         const lastNewline = content.lastIndexOf('\n');
                         let chunkData = (lastNewline !== -1) ? content.substring(0, lastNewline) : "";
                         remainder = (lastNewline !== -1) ? content.substring(lastNewline + 1) : content;
+                        
                         const lines = chunkData.split('\n');
                         let startIndex = 0;
-                        if (!headerMap) { headerMap = mapHeaders(lines[0]); startIndex = 1; }
+                        
+                        if (!headerMap) {
+                            headerMap = mapHeaders(lines[0]);
+                            startIndex = 1;
+                        }
+                        
                         processLines(lines, startIndex, headerMap);
                         offset += CHUNK_SIZE;
+                        
                         setTimeout(readChunk, 10);
                     };
+
+                    reader.onerror = () => {
+                        alert('Erro ao ler o arquivo. Tente novamente.');
+                        isProcessing.value = false;
+                    };
+                    
                     reader.readAsText(file.slice(0, CHUNK_SIZE));
+                };
+
+                const cancelImport = () => {
+                    cancelImportFlag.value = true;
+                    isProcessing.value = false;
+                    currentExercise.value = null;
                 };
 
                 const mapHeaders = (line) => {
                     const cols = line.split(',');
                     return {
-                        fen: cols.findIndex(c => c.includes('FEN')),
-                        moves: cols.findIndex(c => c.includes('Moves')),
-                        rating: cols.findIndex(c => c.includes('Rating')),
-                        themes: cols.findIndex(c => c.includes('Themes')),
-                        url: cols.findIndex(c => c.includes('GameUrl'))
+                        fen: cols.findIndex(c => c.toLowerCase().includes('fen')),
+                        moves: cols.findIndex(c => c.toLowerCase().includes('moves')),
+                        rating: cols.findIndex(c => c.toLowerCase().includes('rating') && !c.toLowerCase().includes('deviation')),
+                        themes: cols.findIndex(c => c.toLowerCase().includes('themes')),
+                        url: cols.findIndex(c => c.toLowerCase().includes('gameurl'))
                     };
                 };
 
                 const processLines = (lines, startIdx, map) => {
                     const fTheme = filters.value.theme.trim().toLowerCase();
-                    const fMin = filters.value.minRating;
-                    const fMax = filters.value.maxRating;
-                    const idxFen = map.fen > -1 ? map.fen : 1;
-                    const idxMoves = map.moves > -1 ? map.moves : 2;
-                    const idxRating = map.rating > -1 ? map.rating : 3;
-                    const idxThemes = map.themes > -1 ? map.themes : 7;
-                    const idxUrl = map.url > -1 ? map.url : 8;
-
+                    const fMin = filters.value.minRating || 0;
+                    const fMax = filters.value.maxRating || 9999;
+                    
                     for (let i = startIdx; i < lines.length; i++) {
                         if (foundCount.value >= targetLimit.value) break;
-                        const line = lines[i];
+                        
+                        processedLines.value++;
+                        const line = lines[i].trim();
+                        if (!line) continue;
+                        
                         if (fTheme && !line.toLowerCase().includes(fTheme)) continue;
+                        
                         const cols = line.split(',');
                         if (cols.length < 5) continue;
-                        const rating = parseInt(cols[idxRating]);
+                        
+                        const rating = parseInt(cols[map.rating]);
                         if (isNaN(rating) || rating < fMin || rating > fMax) continue;
+                        
+                        const fen = cols[map.fen]?.trim();
+                        const movesStr = cols[map.moves]?.trim();
+                        
+                        if (!fen || !movesStr) continue;
+                        
+                        const moves = movesStr.split(' ').filter(m => m);
+                        if (moves.length < 2) continue;
+                        
                         puzzles.value.push({
-                            fen: cols[idxFen],
-                            moves: cols[idxMoves].trim().split(' '),
+                            fen: fen,
+                            moves: moves,
                             rating: rating,
-                            themes: cols[idxThemes],
-                            url: cols[idxUrl]
+                            themes: cols[map.themes] || '',
+                            url: cols[map.url] || 'https://lichess.org'
                         });
+                        
                         foundCount.value++;
                     }
                 };
 
                 const finishImport = () => {
                     isProcessing.value = false;
-                    if (puzzles.value.length === 0) { alert("Nenhum puzzle encontrado."); return; }
+                    
+                    if (puzzles.value.length === 0) {
+                        alert("Nenhum puzzle encontrado com os filtros especificados.");
+                        currentExercise.value = null;
+                        return;
+                    }
+                    
                     puzzles.value.sort(() => Math.random() - 0.5);
-                    nextTick(() => { initBoard(); loadPuzzle(); });
+                    
+                    nextTick(() => {
+                        initBoard();
+                        loadPuzzle();
+                    });
                 };
 
+                // ==================== BOARD INIT ====================
                 const initBoard = () => {
-                    if(board.value) return;
+                    if (board.value) return;
+                    
                     board.value = Chessboard('myBoard', {
                         draggable: false,
                         position: 'start',
                         pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png'
                     });
+                    
                     $('#myBoard').on('click', '.square-55d63', function() {
                         onSquareClick($(this).data('square'));
                     });
-                    window.addEventListener('resize', board.value.resize);
+                    
+                    window.addEventListener('resize', () => {
+                        if (board.value) board.value.resize();
+                    });
                 };
 
-                const startTraining = () => {
-                    isRunning.value = true;
-                    startTime.value = Date.now();
-                    timerInterval.value = setInterval(() => elapsedTime.value = Date.now() - startTime.value, 100);
-                };
-
-                const nextPuzzle = () => {
-                    if (currentPuzzleIndex.value < puzzles.value.length - 1) {
-                        currentPuzzleIndex.value++;
-                        loadPuzzle();
-                    } else {
-                        clearInterval(timerInterval.value);
-                        isRunning.value = false;
-                        isFinished.value = true;
-                        alert("Ciclo Finalizado: " + formattedTime.value);
+                // ==================== LIFECYCLE ====================
+                const confirmReset = () => {
+                    if (confirm('Tem certeza que deseja voltar? O progresso será perdido.')) {
+                        resetApp();
                     }
                 };
 
-                const formattedTime = computed(() => {
-                    const total = Math.floor(elapsedTime.value / 1000);
-                    return `${String(Math.floor(total / 60)).padStart(2,'0')}:${String(total % 60).padStart(2,'0')}`;
-                });
-                const resetApp = () => location.reload();
-                watch(resultHistory.value, () => {
-                    nextTick(() => { if (historyContainer.value) historyContainer.value.scrollTop = historyContainer.value.scrollHeight; });
+                const resetApp = () => {
+                    location.reload();
+                };
+
+                watch(() => resultHistory.value.length, () => {
+                    nextTick(() => {
+                        if (historyContainer.value) {
+                            historyContainer.value.scrollTop = historyContainer.value.scrollHeight;
+                        }
+                    });
                 });
 
                 return {
-                    puzzles, filters, isProcessing, foundCount, targetLimit,
-                    currentPuzzle, currentPuzzleIndex, formattedTime, isRunning, isFinished, feedback, resultHistory, historyContainer,
-                    startImport, startTraining, resetApp, showSolution, handleNextClick, isPuzzleSolved
+                    availableExercises,
+                    puzzles, filters, isProcessing, foundCount, targetLimit, processedLines,
+                    currentPuzzle, currentPuzzleIndex, formattedTime, isRunning, isFinished,
+                    feedback, resultHistory, historyContainer, isPuzzleSolved, stats, accuracyRate, canUndo,
+                    currentExercise,
+                    
+                    loadPredefinedExercise,
+                    startImport, cancelImport, startTraining, resetApp, confirmReset,
+                    showSolution, handleNextClick, undoMove
                 };
             }
         }).mount('#app');
